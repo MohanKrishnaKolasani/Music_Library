@@ -85,6 +85,8 @@ function PlaylistDetails() {
 
   return (
     <div>
+
+      {/* ── Header row ── */}
       <div className="d-flex align-items-center mb-4">
         <button
           className="me-3 d-flex align-items-center gap-2"
@@ -105,16 +107,22 @@ function PlaylistDetails() {
           <DiscIcon size={24} color={BRAND_COLOR} /> {playlist.playlistName}
         </h2>
       </div>
+
+      {/* ── Error alert ── */}
       {error && (
         <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "0.875rem" }} role="alert">
           {error}
         </div>
       )}
+
+      {/* ── Playback controls ── */}
       <div
         className="mb-4 p-3 rounded-3 shadow-sm"
         style={{ background: THEME_BG, border: "1px solid rgba(0,0,0,0.07)" }}
       >
         <div className="d-flex flex-wrap gap-2 justify-content-center justify-content-md-start">
+
+          {/* Play */}
           <button
             style={{ ...btnBase, background: BRAND_COLOR, color: "#fff", opacity: allSongs.length === 0 ? 0.5 : 1 }}
             onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
@@ -124,6 +132,8 @@ function PlaylistDetails() {
           >
             <PlayIcon size={14} color="#fff" /> Play
           </button>
+
+          {/* Stop */}
           <button
             style={{ ...btnBase, background: "#4a5568", color: "#fff", opacity: !isThisPlaying ? 0.5 : 1 }}
             onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
@@ -133,6 +143,8 @@ function PlaylistDetails() {
           >
             <StopIcon size={14} color="#fff" /> Stop
           </button>
+
+          {/* Repeat */}
           <button
             style={{
               ...btnBase,
@@ -147,6 +159,8 @@ function PlaylistDetails() {
             <RepeatIcon size={14} color={isRepeat ? "#fff" : BRAND_COLOR} />
             {isRepeat ? "Repeat: ON" : "Repeat: OFF"}
           </button>
+
+          {/* Shuffle */}
           <button
             style={{
               ...btnBase,
@@ -166,8 +180,11 @@ function PlaylistDetails() {
 
         </div>
       </div>
+
+      {/* ── Search bar (US6) ── */}
       <div className="mb-3">
         <div style={{ position: "relative" }}>
+          {/* Search icon */}
           <svg
             width="16" height="16" viewBox="0 0 24 24" fill="none"
             stroke="#999" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
@@ -183,6 +200,7 @@ function PlaylistDetails() {
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ paddingLeft: "38px", paddingRight: searchQuery ? "38px" : "12px" }}
           />
+          {/* Clear button */}
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
@@ -200,6 +218,8 @@ function PlaylistDetails() {
             </button>
           )}
         </div>
+
+        {/* Result count when searching */}
         {searchQuery.trim() !== "" && (
           <small style={{ color: "#888", marginTop: "4px", display: "block" }}>
             {filteredSongs.length} result{filteredSongs.length !== 1 ? "s" : ""} for &quot;{searchQuery}&quot;
@@ -207,11 +227,13 @@ function PlaylistDetails() {
           </small>
         )}
       </div>
+
+      {/* ── Song list ── */}
       <h4 className="mb-3" style={{ color: "#666" }}>
         Songs ({allSongs.length})
         {searchQuery.trim() !== "" && (
           <span style={{ fontSize: "0.85rem", fontWeight: "400", marginLeft: "8px", color: "#999" }}>
-            â€” showing {filteredSongs.length} match{filteredSongs.length !== 1 ? "es" : ""}
+            — showing {filteredSongs.length} match{filteredSongs.length !== 1 ? "es" : ""}
           </span>
         )}
       </h4>
@@ -270,6 +292,7 @@ function PlaylistDetails() {
                     Playing
                   </span>
                 )}
+                {/* Remove from playlist */}
                 <span
                   onClick={(e) => handleRemoveSong(e, song._id, realIndex)}
                   title="Remove from playlist"
@@ -293,6 +316,8 @@ function PlaylistDetails() {
             </button>
           );
         })}
+
+        {/* No results from search */}
         {filteredSongs.length === 0 && searchQuery.trim() !== "" && (
           <div className="p-4 text-center" style={{ background: THEME_BG, color: "#888" }}>
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none"
@@ -304,6 +329,7 @@ function PlaylistDetails() {
           </div>
         )}
 
+        {/* Empty playlist */}
         {allSongs.length === 0 && (
           <div className="p-4 text-center" style={{ background: THEME_BG, color: "#888" }}>
             This playlist is empty. Add songs from the library!

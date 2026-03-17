@@ -102,7 +102,7 @@ Make sure both the backend and frontend servers are running first, then:
 cd frontend
 npm run cy:open    # opens the interactive Cypress test runner
 # or
-npm run cy:run     # runs all tests headlessly in the terminal
+x     # runs all tests headlessly in the terminal
 ```
 
 The Cypress tests cover login, registration, the songs page, and playlist management.

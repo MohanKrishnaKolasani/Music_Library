@@ -1,317 +1,291 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { getPlaylists, removeSongFromPlaylist } from "../../services/playlistService";
-import { usePlayer } from "../../context/PlayerContext";
-import { ArrowLeftIcon, DiscIcon, PlayIcon, StopIcon, RepeatIcon, ShuffleIcon, MusicNoteIcon } from "../../components/common/Icons";
+import { getPlaylists, createPlaylist, updatePlaylist, deletePlaylist } from "../../services/playlistService";
+import { useNavigate } from "react-router-dom";
+import { FolderIcon, DiscIcon } from "../../components/common/Icons";
+import { usePagination } from "../../hooks/usePagination";
+import Pagination from "../../components/common/Pagination";
 
 const THEME_BG    = "linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)";
 const BRAND_COLOR = "#7e0404";
 
-const btnBase = {
-  border: "none",
-  borderRadius: "6px",
-  padding: "8px 20px",
-  fontWeight: "500",
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  gap: "8px",
-  transition: "opacity 0.2s",
+const BTN_STYLE = {
+  background: BRAND_COLOR, color: "#fff", border: "none",
+  borderRadius: "6px", padding: "8px 20px", fontWeight: "500",
+  cursor: "pointer", width: "100%", transition: "opacity 0.2s",
 };
 
-function PlaylistDetails() {
-  const { id }   = useParams();
+function PlaylistsPage() {
+  const [playlists, setPlaylists]       = useState([]);
+  const [playlistName, setPlaylistName] = useState("");
+  const [confirmId, setConfirmId]       = useState(null);
+  const [message, setMessage]           = useState({ text: "", type: "" });
+  const [editId, setEditId]             = useState(null);
+  const [editName, setEditName]         = useState("");
+  const [renameError, setRenameError]   = useState("");
+
+  const pg = usePagination(playlists, 8);
+
   const navigate = useNavigate();
-  const { playSong, stopPlayer, currentSong } = usePlayer();
 
-  const [playlist,    setPlaylist]    = useState(null);
-  const [isRepeat,    setIsRepeat]    = useState(false);
-  const [isShuffle,   setIsShuffle]   = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [error,       setError]       = useState("");
-
-  const refreshPlaylist = useCallback(() => {
-    getPlaylists()
-      .then((res) => {
-        const found = res.data.find(p => p._id === id);
-        setPlaylist(found);
-      })
-      .catch(() => setError("Failed to load playlist. Please try again."));
-  }, [id]);
-
-  useEffect(() => { refreshPlaylist(); }, [refreshPlaylist]);
-
-  const handleRemoveSong = (e, songId, songIndex) => {
-    e.stopPropagation();
-    removeSongFromPlaylist(id, songId)
-      .then(() => {
-        if (currentSong?._id === songId) stopPlayer();
-        refreshPlaylist();
-      })
-      .catch(() => {
-        setError("Failed to remove song. Please try again.");
-        setTimeout(() => setError(""), 3000);
-      });
+  const showMsg = (text, type = "success") => {
+    setMessage({ text, type });
+    setTimeout(() => setMessage({ text: "", type: "" }), 3000);
   };
 
-  if (!playlist) return (
-    <div className="container mt-4">
-      <div className="spinner-border" style={{ color: BRAND_COLOR }} role="status"></div> Loading...
-    </div>
-  );
+  const fetchPlaylists = useCallback(() => {
+    getPlaylists()
+      .then((res) => setPlaylists(res.data))
+      .catch(() => showMsg("Failed to load playlists. Please refresh.", "danger"));
+  }, []);
 
-  const allSongs = playlist.songs || [];
+  useEffect(() => { fetchPlaylists(); }, [fetchPlaylists]);
 
-  const filteredSongs = searchQuery.trim() === ""
-    ? allSongs
-    : allSongs.filter(song => {
-        const q = searchQuery.toLowerCase();
-        return (
-          song.songName?.toLowerCase().includes(q) ||
-          song.albumId?.albumName?.toLowerCase().includes(q) ||
-          song.artistId?.some(a => a.artistName?.toLowerCase().includes(q)) ||
-          song.directorId?.directorName?.toLowerCase().includes(q)
-        );
-      });
+  // ── Create ──
+  const handleCreate = (e) => {
+    e.preventDefault();
+    if (!playlistName.trim()) return;
+    createPlaylist({ playlistName: playlistName.trim() })
+      .then(() => { setPlaylistName(""); fetchPlaylists(); })
+      .catch(() => showMsg("Failed to create playlist. Please try again.", "danger"));
+  };
 
-  const isThisPlaying = currentSong && allSongs.some(s => s._id === currentSong._id);
+  // ── Open rename modal ──
+  const openRename = (e, playlist) => {
+    e.stopPropagation();
+    setEditId(playlist._id);
+    setEditName(playlist.playlistName);
+    setRenameError("");
+  };
 
-  const handlePlay    = () => { if (allSongs.length > 0) playSong(allSongs[0], allSongs); };
-  const handleStop    = () => stopPlayer();
-  const toggleShuffle = () => setIsShuffle(prev => !prev);
-  const toggleRepeat  = () => setIsRepeat(prev => !prev);
+  // ── Save rename ──
+  const handleRename = (e) => {
+    e.preventDefault();
+    const trimmed = editName.trim();
+    if (!trimmed) { setRenameError("Playlist name cannot be empty."); return; }
+    if (trimmed.length > 50) { setRenameError("Name must be 50 characters or less."); return; }
 
-  const handleSongClick = (song) => playSong(song, allSongs);
+    updatePlaylist(editId, { playlistName: trimmed })
+      .then(() => {
+        setEditId(null);
+        setEditName("");
+        setRenameError("");
+        fetchPlaylists();
+        showMsg("Playlist renamed successfully.");
+      })
+      .catch(() => setRenameError("Failed to rename. Please try again."));
+  };
+
+  // ── Delete ──
+  const handleDelete = () => {
+    if (!confirmId) return;
+    deletePlaylist(confirmId)
+      .then(() => { setConfirmId(null); fetchPlaylists(); })
+      .catch(() => { setConfirmId(null); showMsg("Failed to delete playlist. Please try again.", "danger"); });
+  };
 
   return (
     <div>
-      <div className="d-flex align-items-center mb-4">
-        <button
-          className="me-3 d-flex align-items-center gap-2"
-          style={{
-            ...btnBase,
-            background: "transparent",
-            border: `2px solid ${BRAND_COLOR}`,
-            color: BRAND_COLOR,
-            padding: "6px 14px",
-          }}
-          onMouseEnter={e => { e.currentTarget.style.background = BRAND_COLOR; e.currentTarget.style.color = "#fff"; }}
-          onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = BRAND_COLOR; }}
-          onClick={() => navigate("/playlists")}
+
+      <h2 className="mb-4 d-flex align-items-center gap-2" style={{ color: BRAND_COLOR }}>
+        <FolderIcon size={24} color={BRAND_COLOR} /> My Playlists
+      </h2>
+
+      {/* ── Alert banner ── */}
+      {message.text && (
+        <div
+          className={`alert alert-${message.type} py-2 px-3 mb-3`}
+          style={{ fontSize: "0.875rem" }}
+          role="alert"
         >
-          <ArrowLeftIcon size={16} /> Back
-        </button>
-        <h2 className="mb-0 fw-bold d-flex align-items-center gap-2" style={{ color: BRAND_COLOR }}>
-          <DiscIcon size={24} color={BRAND_COLOR} /> {playlist.playlistName}
-        </h2>
-      </div>
-      {error && (
-        <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "0.875rem" }} role="alert">
-          {error}
+          {message.text}
         </div>
       )}
-      <div
-        className="mb-4 p-3 rounded-3 shadow-sm"
-        style={{ background: THEME_BG, border: "1px solid rgba(0,0,0,0.07)" }}
-      >
-        <div className="d-flex flex-wrap gap-2 justify-content-center justify-content-md-start">
-          <button
-            style={{ ...btnBase, background: BRAND_COLOR, color: "#fff", opacity: allSongs.length === 0 ? 0.5 : 1 }}
-            onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
-            onMouseLeave={e => e.currentTarget.style.opacity = allSongs.length === 0 ? "0.5" : "1"}
-            onClick={handlePlay}
-            disabled={allSongs.length === 0}
-          >
-            <PlayIcon size={14} color="#fff" /> Play
-          </button>
-          <button
-            style={{ ...btnBase, background: "#4a5568", color: "#fff", opacity: !isThisPlaying ? 0.5 : 1 }}
-            onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
-            onMouseLeave={e => e.currentTarget.style.opacity = !isThisPlaying ? "0.5" : "1"}
-            onClick={handleStop}
-            disabled={!isThisPlaying}
-          >
-            <StopIcon size={14} color="#fff" /> Stop
-          </button>
-          <button
-            style={{
-              ...btnBase,
-              background: isRepeat ? BRAND_COLOR : "transparent",
-              color: isRepeat ? "#fff" : BRAND_COLOR,
-              border: `2px solid ${BRAND_COLOR}`,
-            }}
-            onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
-            onMouseLeave={e => e.currentTarget.style.opacity = "1"}
-            onClick={toggleRepeat}
-          >
-            <RepeatIcon size={14} color={isRepeat ? "#fff" : BRAND_COLOR} />
-            {isRepeat ? "Repeat: ON" : "Repeat: OFF"}
-          </button>
-          <button
-            style={{
-              ...btnBase,
-              background: isShuffle ? BRAND_COLOR : "transparent",
-              color: isShuffle ? "#fff" : BRAND_COLOR,
-              border: `2px solid ${BRAND_COLOR}`,
-              opacity: allSongs.length === 0 ? 0.5 : 1,
-            }}
-            onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
-            onMouseLeave={e => e.currentTarget.style.opacity = allSongs.length === 0 ? "0.5" : "1"}
-            onClick={toggleShuffle}
-            disabled={allSongs.length === 0}
-          >
-            <ShuffleIcon size={14} color={isShuffle ? "#fff" : BRAND_COLOR} />
-            {isShuffle ? "Shuffle: ON" : "Shuffle: OFF"}
-          </button>
 
-        </div>
-      </div>
-      <div className="mb-3">
-        <div style={{ position: "relative" }}>
-          <svg
-            width="16" height="16" viewBox="0 0 24 24" fill="none"
-            stroke="#999" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-            style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}
-          >
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-          <input
-            type="text"
-            className="form-control"
-            placeholder="Search songs in this playlist by name, album, artist or director..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ paddingLeft: "38px", paddingRight: searchQuery ? "38px" : "12px" }}
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              style={{
-                position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)",
-                background: "none", border: "none", cursor: "pointer", padding: "2px",
-                color: "#999", display: "flex", alignItems: "center",
-              }}
-              title="Clear search"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
+      {/* ── Create form ── */}
+      <div className="mb-4 p-3 rounded-3 shadow-sm"
+        style={{ background: THEME_BG, border: "1px solid rgba(0,0,0,0.07)" }}>
+        <form onSubmit={handleCreate} className="row g-2 align-items-center">
+          <div className="col-12 col-md-8">
+            <input
+              className="form-control"
+              placeholder="Enter new playlist name..."
+              value={playlistName}
+              onChange={(e) => setPlaylistName(e.target.value)}
+              maxLength={50}
+              required
+            />
+          </div>
+          <div className="col-12 col-md-4">
+            <button type="submit" style={BTN_STYLE}
+              onMouseEnter={e => e.currentTarget.style.opacity = "0.85"}
+              onMouseLeave={e => e.currentTarget.style.opacity = "1"}>
+              Create Playlist
             </button>
-          )}
-        </div>
-        {searchQuery.trim() !== "" && (
-          <small style={{ color: "#888", marginTop: "4px", display: "block" }}>
-            {filteredSongs.length} result{filteredSongs.length !== 1 ? "s" : ""} for &quot;{searchQuery}&quot;
-            {" "}out of {allSongs.length} songs
-          </small>
-        )}
+          </div>
+        </form>
       </div>
-      <h4 className="mb-3" style={{ color: "#666" }}>
-        Songs ({allSongs.length})
-        {searchQuery.trim() !== "" && (
-          <span style={{ fontSize: "0.85rem", fontWeight: "400", marginLeft: "8px", color: "#999" }}>
-            â€” showing {filteredSongs.length} match{filteredSongs.length !== 1 ? "es" : ""}
-          </span>
-        )}
-      </h4>
 
-      <div className="mb-5" style={{ borderRadius: "12px", overflow: "hidden", border: "1px solid rgba(0,0,0,0.08)" }}>
-        {filteredSongs.map((song) => {
-          const realIndex = allSongs.findIndex(s => s._id === song._id);
-          const isPlaying = currentSong?._id === song._id;
-
-          return (
-            <button
-              key={song._id}
-              onClick={() => handleSongClick(song)}
+      {/* ── Playlist cards ── */}
+      <div className="row">
+        {pg.paged.map((playlist) => (
+          <div key={playlist._id} className="col-md-4 col-sm-6 mb-3">
+            <div
+              className="h-100 text-center py-4 position-relative"
               style={{
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                padding: "12px 16px",
-                border: "none",
-                borderBottom: "1px solid rgba(0,0,0,0.06)",
-                background: isPlaying
-                  ? BRAND_COLOR
-                  : realIndex % 2 === 0 ? "#f5f7fa" : "#eef1f6",
-                color: isPlaying ? "#fff" : "#333",
-                cursor: "pointer",
-                transition: "background 0.15s",
-                textAlign: "left",
+                background: THEME_BG, border: "1px solid rgba(0,0,0,0.08)",
+                borderRadius: "12px", transition: "transform 0.2s, box-shadow 0.2s",
               }}
-              onMouseEnter={e => { if (!isPlaying) e.currentTarget.style.background = "#dce3ed"; }}
-              onMouseLeave={e => { if (!isPlaying) e.currentTarget.style.background = realIndex % 2 === 0 ? "#f5f7fa" : "#eef1f6"; }}
+              onMouseEnter={e => {
+                e.currentTarget.style.transform = "translateY(-5px)";
+                e.currentTarget.style.boxShadow = "0 8px 24px rgba(0,0,0,0.12)";
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.transform = "translateY(0)";
+                e.currentTarget.style.boxShadow = "none";
+              }}
             >
-              <div className="flex-grow-1">
-                <div className="fw-bold d-flex align-items-center gap-2" style={{ fontSize: "0.95rem" }}>
-                  <MusicNoteIcon size={14} color={isPlaying ? "#fff" : BRAND_COLOR} />
-                  {song.songName}
-                </div>
-                <small style={{ color: isPlaying ? "rgba(255,255,255,0.7)" : "#888" }}>
-                  {song.albumId ? `Album: ${song.albumId.albumName}` : "Unknown Album"}
-                  {song.artistId?.length > 0 && (
-                    <span> &bull; {song.artistId.map(a => a.artistName).join(", ")}</span>
-                  )}
+              {/* ── Edit (rename) button — top left ── */}
+              <button
+                onClick={(e) => openRename(e, playlist)}
+                title="Rename playlist"
+                style={{
+                  position: "absolute", top: "10px", left: "10px",
+                  background: "rgba(126,4,4,0.08)", border: "none",
+                  borderRadius: "50%", width: "30px", height: "30px",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  cursor: "pointer", color: BRAND_COLOR, transition: "background 0.2s",
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = "rgba(126,4,4,0.2)"}
+                onMouseLeave={e => e.currentTarget.style.background = "rgba(126,4,4,0.08)"}
+              >
+                {/* Pencil icon */}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                </svg>
+              </button>
+
+              {/* ── Delete button — top right ── */}
+              <button
+                onClick={(e) => { e.stopPropagation(); setConfirmId(playlist._id); }}
+                title="Delete playlist"
+                style={{
+                  position: "absolute", top: "10px", right: "10px",
+                  background: "rgba(126,4,4,0.08)", border: "none",
+                  borderRadius: "50%", width: "30px", height: "30px",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  cursor: "pointer", color: BRAND_COLOR, transition: "background 0.2s",
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = "rgba(126,4,4,0.2)"}
+                onMouseLeave={e => e.currentTarget.style.background = "rgba(126,4,4,0.08)"}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <path d="M10 11v6M14 11v6"/>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                </svg>
+              </button>
+
+              {/* ── Card content — clickable to open ── */}
+              <div className="card-body" style={{ cursor: "pointer" }}
+                onClick={() => navigate(`/playlists/${playlist._id}`)}>
+                <span className="d-flex justify-content-center mb-3">
+                  <DiscIcon size={48} color={BRAND_COLOR} />
+                </span>
+                <h4 className="card-title text-truncate fw-bold mb-1" style={{ color: BRAND_COLOR }}>
+                  {playlist.playlistName}
+                </h4>
+                <small style={{ color: "#888" }}>
+                  {playlist.songs?.length || 0} song{playlist.songs?.length !== 1 ? "s" : ""}
                 </small>
               </div>
-              <div className="d-flex align-items-center gap-2">
-                {isPlaying && (
-                  <span
-                    style={{
-                      background: "rgba(255,255,255,0.2)",
-                      color: "#fff",
-                      fontSize: "11px",
-                      padding: "3px 10px",
-                      borderRadius: "20px",
-                      fontWeight: "500",
-                    }}
-                  >
-                    Playing
-                  </span>
-                )}
-                <span
-                  onClick={(e) => handleRemoveSong(e, song._id, realIndex)}
-                  title="Remove from playlist"
-                  style={{
-                    width: "26px", height: "26px", borderRadius: "50%",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    background: isPlaying ? "rgba(255,255,255,0.2)" : "rgba(126,4,4,0.1)",
-                    cursor: "pointer", flexShrink: 0, transition: "background 0.15s",
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = isPlaying ? "rgba(255,255,255,0.35)" : "rgba(126,4,4,0.25)"}
-                  onMouseLeave={e => e.currentTarget.style.background = isPlaying ? "rgba(255,255,255,0.2)" : "rgba(126,4,4,0.1)"}
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-                    stroke={isPlaying ? "#fff" : BRAND_COLOR}
-                    strokeWidth="2.5" strokeLinecap="round">
-                    <line x1="18" y1="6" x2="6" y2="18"/>
-                    <line x1="6" y1="6" x2="18" y2="18"/>
-                  </svg>
-                </span>
-              </div>
-            </button>
-          );
-        })}
-        {filteredSongs.length === 0 && searchQuery.trim() !== "" && (
-          <div className="p-4 text-center" style={{ background: THEME_BG, color: "#888" }}>
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none"
-              stroke="#ccc" strokeWidth="1.5" strokeLinecap="round" style={{ marginBottom: "8px" }}>
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <p className="mb-0">No songs found for &quot;{searchQuery}&quot;</p>
-            <small>Try a different name, album, or artist.</small>
+            </div>
           </div>
-        )}
-        {allSongs.length === 0 && (
-          <div className="p-4 text-center" style={{ background: THEME_BG, color: "#888" }}>
-            This playlist is empty. Add songs from the library!
+        ))}
+
+        {playlists.length === 0 && (
+          <div className="col-12 text-center mt-5" style={{ color: "#888" }}>
+            <DiscIcon size={48} color="#ccc" />
+            <p className="mt-3">You haven't created any playlists yet.</p>
           </div>
         )}
       </div>
+      <Pagination {...pg} />
+
+      {/* ── Rename modal ── */}
+      {editId && (
+        <div className="modal d-block" style={{ backgroundColor: "rgba(0,0,0,0.5)" }} tabIndex="-1">
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content rounded-3 border-0 shadow">
+              <div className="modal-header border-0 pb-0">
+                <h5 className="modal-title fw-bold" style={{ color: BRAND_COLOR }}>Rename Playlist</h5>
+              </div>
+              <form onSubmit={handleRename}>
+                <div className="modal-body pb-0">
+                  <input
+                    type="text"
+                    className={`form-control ${renameError ? "is-invalid" : ""}`}
+                    value={editName}
+                    onChange={(e) => { setEditName(e.target.value); setRenameError(""); }}
+                    placeholder="Enter new playlist name..."
+                    maxLength={50}
+                    autoFocus
+                  />
+                  {renameError && (
+                    <div className="invalid-feedback">{renameError}</div>
+                  )}
+                  <small className="text-muted">{editName.length}/50 characters</small>
+                </div>
+                <div className="modal-footer border-0 pt-2 gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm px-4"
+                    onClick={() => { setEditId(null); setEditName(""); setRenameError(""); }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-sm px-4"
+                    style={{ background: BRAND_COLOR, color: "#fff", border: "none" }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Delete confirmation modal ── */}
+      {confirmId && (
+        <div className="modal d-block" style={{ backgroundColor: "rgba(0,0,0,0.5)" }} tabIndex="-1">
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content rounded-3 border-0 shadow">
+              <div className="modal-header border-0 pb-0">
+                <h5 className="modal-title fw-bold" style={{ color: BRAND_COLOR }}>Delete Playlist</h5>
+              </div>
+              <div className="modal-body">
+                <p className="mb-0">Are you sure you want to delete this playlist? All songs will be removed from it.</p>
+              </div>
+              <div className="modal-footer border-0 pt-0 gap-2">
+                <button className="btn btn-secondary btn-sm px-4"
+                  onClick={() => setConfirmId(null)}>Cancel</button>
+                <button className="btn btn-sm px-4"
+                  style={{ background: BRAND_COLOR, color: "#fff", border: "none" }}
+                  onClick={handleDelete}>Delete</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
 }
 
-export default PlaylistDetails;
+export default PlaylistsPage;
