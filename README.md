@@ -31,8 +31,8 @@ You need Node.js (v18 or above) and MongoDB installed before running this projec
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/your-username/KolasaniMohanKrishna_Capstone_Project.git
-cd KolasaniMohanKrishna_Capstone_Project
+git clone https://github.com/MohanKrishnaKolasani/Music_Library.git
+cd Music_Library
 ```
 
 ### 2. Set up the backend
